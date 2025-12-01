@@ -8,11 +8,10 @@ from telebot import types
 from datetime import datetime, timedelta
 import os
 
-# TELEGRAM TOKEN (Environment Variable orqali)
+# ===== TOKEN =====
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
 bot = telebot.TeleBot(TOKEN)
 
-# ADMIN, CHANNEL, PRICE, PREMIUM
 ADMIN_ID = 710638553
 PAY_CHANNEL = -1003410353250
 PRICE = 20000
@@ -24,7 +23,7 @@ premium_users = {}
 HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
 
 # ========================
-# Random username generator (avtomatik qidirish uchun)
+# 1️⃣ Random 5 xonali username generator
 def generate_random_usernames(count=20):
     usernames = []
     for _ in range(count):
@@ -37,13 +36,11 @@ def generate_random_usernames(count=20):
 def is_premium(chat_id):
     return chat_id in premium_users and premium_users[chat_id] > datetime.now()
 
-# PREMIUM ACTIVATE
 def activate_premium(chat_id):
     expiry = datetime.now() + timedelta(days=PREMIUM_DAYS)
     premium_users[chat_id] = expiry
     return expiry.strftime("%Y-%m-%d %H:%M")
 
-# ASK FOR PAYMENT
 def ask_for_payment(chat_id):
     markup = types.InlineKeyboardMarkup()
     btn = types.InlineKeyboardButton("💳 To‘lov qildim (screenshot yuboraman)", callback_data="send_ss")
@@ -58,26 +55,26 @@ def ask_for_payment(chat_id):
         parse_mode="Markdown"
     )
 
-# ACCESS CHECK
 def check_access(chat_id):
     if not is_premium(chat_id):
         ask_for_payment(chat_id)
         return False
     return True
 
-# USERNAME CHECK
+# ========================
+# 2️⃣ Username tekshirish
 def check_username_exists(username: str) -> bool:
     url = f"https://t.me/{username}"
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
-        text = r.text.lower()
-        if r.status_code == 404 or "not found" in text or "invalid" in text:
+        if r.status_code == 404:  # bo‘sh
             return False
-        return True
+        else:  # 200 bo‘lsa band
+            return True
     except:
-        return False
+        return True  # xato bo‘lsa default band
+# ========================
 
-# PATTERN GENERATOR
 def generate_usernames_from_pattern(pattern: str, count=20):
     digits = string.digits
     results = []
@@ -128,14 +125,12 @@ def handle_screenshot(message):
     )
     user_state[chat_id] = "waiting_approve"
 
-# ADMIN KEYBOARD
 def approve_keyboard(user_id):
     markup = types.InlineKeyboardMarkup()
     markup.add(types.InlineKeyboardButton("✅ Tasdiqlash", callback_data=f"approve_{user_id}"))
     markup.add(types.InlineKeyboardButton("❌ Rad etish", callback_data=f"reject_{user_id}"))
     return markup
 
-# ADMIN APPROVE
 @bot.callback_query_handler(func=lambda call: call.data.startswith("approve_"))
 def approve_payment(call):
     if call.from_user.id != ADMIN_ID:
@@ -145,7 +140,6 @@ def approve_payment(call):
     bot.send_message(user_id, f"🎉 *To‘lov tasdiqlandi!* Premium faollashtirildi. /start buyrug'ini bosing.\n⏰ Amal qilish muddati: *{expiry}*", parse_mode="Markdown")
     bot.send_message(ADMIN_ID, "✅ Premium faollashtirildi!")
 
-# ADMIN REJECT
 @bot.callback_query_handler(func=lambda call: call.data.startswith("reject_"))
 def reject_payment(call):
     if call.from_user.id != ADMIN_ID:
@@ -174,7 +168,7 @@ def handle_message(message):
                 bot.send_message(chat_id, f"❌ @{u} — band")
             else:
                 bot.send_message(chat_id, f"✅ @{u} — bo‘sh")
-            time.sleep(0.3)
+            time.sleep(0.2)  # limitni yumshatish
         start_message(message)
 
     elif text.startswith("3"):
