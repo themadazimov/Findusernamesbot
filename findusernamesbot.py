@@ -33,3 +33,4 @@ def handle_message(message):
         elif choice == "4":
             bot.send_message(chat_id, "🔹 Pattern kiriting (masalan: a???? yoki vip_***):")
             user
+bot.infinity_polling(skip_pending=True)
