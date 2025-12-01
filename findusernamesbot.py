@@ -6,43 +6,48 @@ import string
 import time
 from telebot import types
 from datetime import datetime, timedelta
+import os
 
-TOKEN = "8310442172:AAH4IkFfKohsPbJTKVQWfSnVu57fVVEHnmM"
+# TELEGRAM TOKEN (Environment Variable orqali)
+TOKEN = os.environ.get("TELEGRAM_TOKEN")
 bot = telebot.TeleBot(TOKEN)
 
-ADMIN_ID = 710638553                 # siz aytgan admin ID
-PAY_CHANNEL = -1003410353250         # to‘lov screenshot jo'natiladigan kanal
-PRICE = 20000                        # 20 000 so‘m
-PREMIUM_DAYS = 30                    # 30 kun Premium
+# ADMIN, CHANNEL, PRICE, PREMIUM
+ADMIN_ID = 710638553
+PAY_CHANNEL = -1003410353250
+PRICE = 20000
+PREMIUM_DAYS = 30
 
 user_state = {}
-premium_users = {}   # chat_id: expiry_date
+premium_users = {}
 
-# header sozlamalari
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
-}
+HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
 
-# PREMIUM TEKSHIRISH
+# ========================
+# Random username generator (avtomatik qidirish uchun)
+def generate_random_usernames(count=20):
+    usernames = []
+    for _ in range(count):
+        name = ''.join(random.choices(string.ascii_lowercase + string.digits, k=5))
+        usernames.append(name)
+    return usernames
+# ========================
+
+# PREMIUM CHECK
 def is_premium(chat_id):
-    if chat_id not in premium_users:
-        return False
-    return premium_users[chat_id] > datetime.now()
+    return chat_id in premium_users and premium_users[chat_id] > datetime.now()
 
-
-# PREMIUMGA O‘TQAZISH
+# PREMIUM ACTIVATE
 def activate_premium(chat_id):
     expiry = datetime.now() + timedelta(days=PREMIUM_DAYS)
     premium_users[chat_id] = expiry
     return expiry.strftime("%Y-%m-%d %H:%M")
 
-
-# PREMIUM SO‘RASH FUNKSIYASI
+# ASK FOR PAYMENT
 def ask_for_payment(chat_id):
     markup = types.InlineKeyboardMarkup()
     btn = types.InlineKeyboardButton("💳 To‘lov qildim (screenshot yuboraman)", callback_data="send_ss")
     markup.add(btn)
-
     bot.send_message(
         chat_id,
         f"🔒 *Premium xizmat pullik.*\n\n"
@@ -53,34 +58,26 @@ def ask_for_payment(chat_id):
         parse_mode="Markdown"
     )
 
-
-# USER PREMIUM BO‘LMASA — MENYU BERILMAYDI
+# ACCESS CHECK
 def check_access(chat_id):
     if not is_premium(chat_id):
         ask_for_payment(chat_id)
         return False
     return True
 
-
-# USERNAME TEKSHIRUV FUNKSIYASI
+# USERNAME CHECK
 def check_username_exists(username: str) -> bool:
     url = f"https://t.me/{username}"
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
         text = r.text.lower()
-
-        if r.status_code == 404:
+        if r.status_code == 404 or "not found" in text or "invalid" in text:
             return False
-
-        if "not found" in text or "invalid" in text:
-            return False
-
         return True
     except:
         return False
 
-
-# Pattern generatsiya
+# PATTERN GENERATOR
 def generate_usernames_from_pattern(pattern: str, count=20):
     digits = string.digits
     results = []
@@ -94,45 +91,34 @@ def generate_usernames_from_pattern(pattern: str, count=20):
         results.append(name)
     return results
 
-
-# START
+# START COMMAND
 @bot.message_handler(commands=['start'])
 def start_message(message):
     chat_id = message.chat.id
-
-    # PREMIUM CHECK
     if not check_access(chat_id):
         return
 
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
     markup.add("1️⃣ Bitta tekshirish", "2️⃣ 5 xonali avtomatik qidirish", "3️⃣ Pattern bo‘yicha qidirish")
     markup.add("4️⃣ Ko‘p ism/username tekshirish")
-
     bot.send_message(chat_id, "📋 Quyidagi menyudan tanlang:", reply_markup=markup)
     user_state[chat_id] = "menu"
 
-
-# CALLBACK – screenshot yuborish tugmasi
+# CALLBACK – screenshot
 @bot.callback_query_handler(func=lambda call: call.data == "send_ss")
 def send_ss_handler(call):
     user_state[call.message.chat.id] = "waiting_ss"
     bot.send_message(call.message.chat.id, "📸 Screenshot yuboring.")
 
-
-# SCREENSHOT QABUL QILISH
+# SCREENSHOT HANDLER
 @bot.message_handler(content_types=['photo'])
 def handle_screenshot(message):
     chat_id = message.chat.id
     state = user_state.get(chat_id, "")
-
     if state != "waiting_ss":
         return
-
     file_id = message.photo[-1].file_id
-
     bot.send_message(chat_id, "⏳ Screenshot qabul qilindi. Admin tekshiradi…")
-
-    # ADMINGA YO'LLAYMIZ
     bot.send_photo(
         ADMIN_ID,
         file_id,
@@ -140,49 +126,40 @@ def handle_screenshot(message):
         parse_mode="Markdown",
         reply_markup=approve_keyboard(chat_id)
     )
-
     user_state[chat_id] = "waiting_approve"
 
-
-# ADMIN UCHUN TUGMA
+# ADMIN KEYBOARD
 def approve_keyboard(user_id):
     markup = types.InlineKeyboardMarkup()
     markup.add(types.InlineKeyboardButton("✅ Tasdiqlash", callback_data=f"approve_{user_id}"))
     markup.add(types.InlineKeyboardButton("❌ Rad etish", callback_data=f"reject_{user_id}"))
     return markup
 
-
-# ADMIN TASDIQLASH
+# ADMIN APPROVE
 @bot.callback_query_handler(func=lambda call: call.data.startswith("approve_"))
 def approve_payment(call):
     if call.from_user.id != ADMIN_ID:
         return
-
     user_id = int(call.data.split("_")[1])
     expiry = activate_premium(user_id)
-
-    bot.send_message(user_id, f"🎉 *To‘lov tasdiqlandi!* Premium faollashtirildi. Ishga tushirish uchun /start buyrug'ini bosing.\n⏰ Amal qilish muddati: *{expiry}*", parse_mode="Markdown")
+    bot.send_message(user_id, f"🎉 *To‘lov tasdiqlandi!* Premium faollashtirildi. /start buyrug'ini bosing.\n⏰ Amal qilish muddati: *{expiry}*", parse_mode="Markdown")
     bot.send_message(ADMIN_ID, "✅ Premium faollashtirildi!")
 
-# ADMIN RAD ETISH
+# ADMIN REJECT
 @bot.callback_query_handler(func=lambda call: call.data.startswith("reject_"))
 def reject_payment(call):
     if call.from_user.id != ADMIN_ID:
         return
-
     user_id = int(call.data.split("_")[1])
     bot.send_message(user_id, "❌ To‘lov rad etildi. Iltimos qayta urinib ko‘ring.")
     bot.send_message(ADMIN_ID, "❌ Foydalanuvchi rad qilindi.")
 
-
-# ASOSIY MESSAGE HANDLER
+# MAIN MESSAGE HANDLER
 @bot.message_handler(func=lambda message: True)
 def handle_message(message):
     chat_id = message.chat.id
     text = message.text
     state = user_state.get(chat_id)
-
-    # PREMIUM CHECK
     if not check_access(chat_id):
         return
 
@@ -236,7 +213,5 @@ def handle_message(message):
         bot.send_message(chat_id, "\n".join(result))
         start_message(message)
 
-
 print("🤖 Bot ishga tushdi...")
 bot.infinity_polling()
-
