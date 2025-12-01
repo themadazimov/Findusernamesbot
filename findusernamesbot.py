@@ -1,6 +1,5 @@
-# username_search_bot.py
+# findusernamesbot.py
 import telebot
-import requests
 import random
 import string
 import time
@@ -19,8 +18,6 @@ PREMIUM_DAYS = 30
 
 user_state = {}
 premium_users = {}
-
-HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
 
 # ========================
 # 1️⃣ Random 5 xonali username generator
@@ -62,17 +59,15 @@ def check_access(chat_id):
     return True
 
 # ========================
-# 2️⃣ Username tekshirish
+# 2️⃣ Username tekshirish (Telegram API bilan)
 def check_username_exists(username: str) -> bool:
-    url = f"https://t.me/{username}"
     try:
-        r = requests.get(url, headers=HEADERS, timeout=10)
-        if r.status_code == 404:  # bo‘sh
-            return False
-        else:  # 200 bo‘lsa band
-            return True
-    except:
-        return True  # xato bo‘lsa default band
+        bot.get_chat(f"@{username}")
+        return True   # band
+    except telebot.apihelper.ApiTelegramException as e:
+        if "chat not found" in str(e).lower():
+            return False  # bo'sh
+        return True    # boshqa xato bo‘lsa band
 # ========================
 
 def generate_usernames_from_pattern(pattern: str, count=20):
@@ -168,7 +163,7 @@ def handle_message(message):
                 bot.send_message(chat_id, f"❌ @{u} — band")
             else:
                 bot.send_message(chat_id, f"✅ @{u} — bo‘sh")
-            time.sleep(0.2)  # limitni yumshatish
+            time.sleep(0.2)
         start_message(message)
 
     elif text.startswith("3"):
